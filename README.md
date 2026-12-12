@@ -1,94 +1,217 @@
-# TaskFlow — Codebase Detective Challenge
+# TaskFlow Codebase Detective
 
-**Student project | MERN | Intermediate | 3 days**
+TaskFlow is a small task and project management application built as a codebase investigation and debugging exercise. It includes a React/Vite client and an Express/Mongoose API, along with regression tests and an issue register documenting confirmed bugs, missing workflows, security findings, and performance findings.
 
-TaskFlow is a deliberately imperfect project/task management application. Your assignment is to investigate the existing code, identify bugs, incomplete functionality, security weaknesses, and performance problems, then implement and verify appropriate fixes.
+> **Project status:** This repository is a local training/demo application, not a production-hardened hosted service. See [Production deployment considerations](#production-deployment-considerations) before exposing it to users or the public internet.
 
-## Important safety notice
-- This repository is intentionally vulnerable and is for **local training only**.
-- Never deploy it publicly or connect it to a production database.
-- Use dummy data and a local MongoDB database.
-- Do not add real credentials, API keys, or personal data.
-- Work on your own copy and commit before making changes.
+## What the application does
 
-## Tech stack
-- Frontend: React + Vite + Axios
-- Backend: Node.js + Express + Mongoose
-- Database: MongoDB
+- Register and sign in with a JWT-backed account.
+- Create, edit, list, and delete projects.
+- Create tasks in accessible projects, assign them, update their status, and delete them.
+- View and add comments on tasks.
+- View task totals and status statistics on the dashboard.
+- Restore a saved session after a browser reload and clear invalid sessions.
 
-## Prerequisites
-- Node.js 18+
-- npm
-- MongoDB Community Server running locally (or a disposable local MongoDB instance)
+The issue register at [`docs/STUDENT_ISSUE_TEMPLATE.md`](docs/STUDENT_ISSUE_TEMPLATE.md) records the investigation outcomes and implemented remediations. The verification checklist is in [`docs/SUBMISSION_CHECKLIST.md`](docs/SUBMISSION_CHECKLIST.md).
 
-## Setup
+## Technology
 
-### 1. Backend
+| Area | Stack |
+| --- | --- |
+| Client | React 18, React Router, Axios, Vite 5 |
+| API | Node.js, Express 4 |
+| Persistence | MongoDB with Mongoose 8 |
+| Authentication | bcrypt password hashing and signed JWT bearer tokens |
+| Tests | Node.js built-in test runner (`node:test`) |
+
+## Requirements
+
+- Node.js 18 or newer and npm.
+- MongoDB available locally or through a MongoDB connection URI.
+
+## Local development
+
+Run commands in separate terminals from the repository root.
+
+### 1. Configure the API
+
 ```bash
 cd server
-cp .env.example .env
 npm install
-npm run seed
+cp .env.example .env
+```
+
+Set the values in `server/.env` for your local environment:
+
+| Variable | Purpose | Example for local development |
+| --- | --- | --- |
+| `PORT` | Express listening port | `5000` |
+| `MONGO_URI` | MongoDB connection string | `mongodb://127.0.0.1:27017/taskflow_training` |
+| `JWT_SECRET` | Secret used to sign and verify JWTs | Generate a private, random secret; do not use the example value |
+| `CLIENT_URL` | Allowed browser origin for CORS | `http://localhost:5173` |
+
+The server fails during startup if `JWT_SECRET` is missing. Keep `.env` files and real secrets out of version control.
+
+Start the API:
+
+```bash
 npm run dev
 ```
 
-The backend runs at `http://localhost:5000`.
+The API listens on port `5000` by default. Check readiness with:
 
-### 2. Frontend
-Open a second terminal:
+```bash
+curl http://localhost:5000/api/health
+```
+
+Expected response:
+
+```json
+{"status":"ok"}
+```
+
+### 2. Start the client
+
+In another terminal:
+
 ```bash
 cd client
 npm install
 npm run dev
 ```
 
-Open the URL printed by Vite (normally `http://localhost:5173`).
+Open [http://localhost:5173](http://localhost:5173).
 
-## Demo accounts
-The seed script creates the following dummy accounts:
+The Axios base URL is currently `http://localhost:5000/api` in `client/src/api.js`. This is appropriate for the included local development setup; configure the client API URL for the target environment before building a deployment.
+
+### 3. Optional sample data
+
+To load the training accounts and sample workspace:
+
+```bash
+cd server
+npm run seed
+```
+
+> **Warning:** The seed script deletes all existing users, projects, tasks, and comments in the database referenced by `MONGO_URI` before inserting demo data. Use only a disposable local training database.
+
+The seeded credentials are:
 
 | Role | Email | Password |
-|---|---|---|
-| Admin | admin@taskflow.local | Admin123! |
-| Member | member@taskflow.local | Member123! |
-| Member | member2@taskflow.local | Member123! |
+| --- | --- | --- |
+| Admin | `admin@taskflow.local` | `Admin123!` |
+| Member | `member@taskflow.local` | `Member123!` |
+| Member | `member2@taskflow.local` | `Member123!` |
 
-These are training-only credentials. Do not reuse them elsewhere.
+These are demo credentials only. Never reuse them in a deployed environment.
 
-## Available functionality
-- Register and log in
-- View dashboard
-- Create and list projects
-- Create, list, update and delete tasks
-- Assign tasks to users
-- Add comments to tasks
+## API overview
 
-Some functionality is incomplete or behaves incorrectly by design. Discover the issues; do not assume this README lists them.
+All API routes are under `/api`. Project, task, and dashboard endpoints require an `Authorization: Bearer <token>` header. Obtain a token by registering or logging in.
 
-## Student workflow
-1. Map the repository and explain the application architecture.
-2. Run the application and establish a baseline.
-3. Investigate bugs, missing features, security and performance.
-4. Record each finding with evidence, severity, affected file and reproduction steps.
-5. Explain root causes before changing code.
-6. Implement fixes in small, reviewable commits.
-7. Add tests and run regression checks.
-8. Submit the required reports and demonstrate selected fixes.
+| Method | Route | Access | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/api/auth/register` | Public | Register and receive a token |
+| `POST` | `/api/auth/login` | Public | Authenticate and receive a token |
+| `GET` | `/api/health` | Public | Health/readiness response |
+| `GET` | `/api/projects` | Authenticated | List projects accessible to the user |
+| `POST` | `/api/projects` | Authenticated | Create a project |
+| `PUT` | `/api/projects/:id` | Authenticated | Update an accessible project |
+| `DELETE` | `/api/projects/:id` | Authenticated | Delete a project and its tasks/comments |
+| `GET` | `/api/tasks` | Authenticated | List accessible tasks; supports `project`, `status`, and `search` query filters |
+| `POST` | `/api/tasks` | Authenticated | Create a task |
+| `PUT` | `/api/tasks/:id` | Authenticated | Update an accessible task |
+| `DELETE` | `/api/tasks/:id` | Authenticated | Delete an accessible task and its comments |
+| `GET` | `/api/tasks/:id/comments` | Authenticated | List comments for an accessible task |
+| `POST` | `/api/tasks/:id/comments` | Authenticated | Add a comment to an accessible task |
+| `GET` | `/api/dashboard` | Authenticated | Get task statistics |
 
-## Useful commands
-Backend:
+Task creation accepts a JSON body such as:
+
+```json
+{
+  "title": "Review the release checklist",
+  "project": "<accessible-project-id>",
+  "assignee": "<optional-project-member-id>"
+}
+```
+
+The `project` field is required. `assignee` is optional and, when provided, must identify an existing project member. Task status values are `todo`, `in-progress`, and `done`.
+
+## Project structure
+
+```text
+client/
+  src/
+    App.jsx              Main application, auth, dashboard, and UI flows
+    api.js               Axios client and browser session handling
+    styles.css           Application styles
+  tests/
+    session.test.js      Client session and JSX import regressions
+server/
+  src/
+    controllers/         Authentication, project, task, and dashboard logic
+    middleware/          JWT authentication
+    models/              Mongoose schemas and indexes
+    routes/              Express API routes
+    server.js            Application configuration and startup
+  tests/
+    regression.test.js   Controller, security, and data integrity regressions
+docs/
+  STUDENT_ISSUE_TEMPLATE.md  Confirmed issue register
+  SUBMISSION_CHECKLIST.md    Verification evidence and completion checklist
+```
+
+## Tests and build
+
+Run the backend regression suite:
+
 ```bash
-npm run dev
-npm run seed
+cd server
 npm test
 ```
-Frontend:
+
+Run the client tests and production build:
+
 ```bash
-npm run dev
+cd client
+node --test
 npm run build
 ```
 
-## Submission reminder
-Submit your updated source code, architecture report, issue register, missing-feature report, security report, performance report, implementation summary, test evidence and AI interaction log.
+The client production bundle is emitted to `client/dist/`. The source of record for current verification results is [`docs/SUBMISSION_CHECKLIST.md`](docs/SUBMISSION_CHECKLIST.md).
 
-**Do not simply ask an AI agent to "fix the whole project." Investigate first, verify findings, and understand every important change.**
+## Debugging workflow
+
+When investigating a defect:
+
+1. Reproduce the behavior and record the precise screen, route, payload, and response.
+2. Trace the UI event through the client handler and API request to the Express route, controller, and Mongoose schema/query.
+3. Identify the root cause and affected call sites before changing code; do not patch only the visible symptom.
+4. Add a focused `node:test` regression that fails before the fix and covers the relevant boundary or invalid input.
+5. Apply the smallest safe change, preserving API contracts unless the contract itself is faulty.
+6. Run the verification commands for each changed area and record actual output in the issue register/checklist.
+7. Check authorization, relationship integrity, query bounds, input handling, and error visibility when the change touches those paths.
+
+See [`AGENTS.md`](AGENTS.md) for the repository’s incident and remediation runbook.
+
+## Security and operational notes
+
+- Access to projects, tasks, and comments is scoped to the authenticated user’s project ownership or membership.
+- Passwords are hashed; authentication uses signed bearer tokens. Use a unique, high-entropy `JWT_SECRET` and protect it as a secret.
+- Keep CORS origins restricted to trusted application origins through `CLIENT_URL`.
+- Do not expose database connection strings, user data, or `.env` files in logs or source control.
+- The seed command is destructive. Do not point it at a shared or production database.
+
+## Production deployment considerations
+
+This repository is intended for local development and debugging practice. Before production use, at minimum:
+
+- Make the API base URL environment-configurable in the frontend and build against the intended API origin.
+- Deploy behind HTTPS and configure trusted CORS origins, secure headers, rate limiting, and appropriate request-size limits.
+- Use managed secret storage for `JWT_SECRET` and database credentials; replace demo credentials and data.
+- Review authentication/session lifecycle, monitoring, backups, database indexes/migrations, and operational recovery procedures for the deployment.
+- Run the full verification suite against the deployment configuration and perform an independent security review.
+
+No hosted production deployment or production service-level guarantee is provided by this project.
